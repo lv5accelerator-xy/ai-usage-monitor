@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.6.0 - 2026-12-06
+
+新增 **macOS 版**（菜单栏应用 + 磨砂玻璃悬浮窗），源码在 `macos/`：
+
+- 菜单栏显示各家剩余额度中的最低值，点开查看 Codex 与 Claude 的 5 小时 / 每周剩余额度和重置时间。
+- 悬浮窗使用 macOS 系统磨砂玻璃（NSVisualEffectView），可拖动并记住位置，不抢键盘焦点，所有桌面与全屏应用中都可见；右键菜单与菜单栏相同。
+- Codex 额度通过本机 Codex（ChatGPT 桌面版自带的 Codex CLI 或单独安装的 CLI）读取；Claude 额度使用 Claude Code 的登录（钥匙串或 `~/.claude/.credentials.json`），只读、不刷新令牌。
+- 每分钟刷新，唤醒后立即刷新；可设置开机自动启动。
+- 发版时自动构建 Apple 芯片 + Intel 通用版，以 `CodexUsage-mac.zip` 附在发布页。应用未经 Apple 公证，首次打开需右键 → 打开。
+
+Windows 客户端本版无变化。
+
 ## 2.5.0 - 2026-11-27
 
 界面加入一组 "Follow the light"（追光）风格的动效：
