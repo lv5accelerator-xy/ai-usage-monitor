@@ -33,3 +33,7 @@ artifacts/
 
 # Packaged desktop build output
 dist/
+
+# macOS build output
+macos/.build/
+macos/build/
