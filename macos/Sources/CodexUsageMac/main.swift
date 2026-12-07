@@ -41,6 +41,7 @@ struct WidgetGrid {
     var cell: CGFloat = 180
     var inset: CGFloat = 8
     var origin: CGPoint? = nil          // top-left of the first cell, in top-left screen coordinates
+    var occupied: [CGRect] = []         // other widgets' windows, top-left screen coordinates
     var small: CGFloat { cell - inset * 2 }
     var medium: CGSize { CGSize(width: small * 2 + inset * 2, height: small) }
 
@@ -59,7 +60,28 @@ struct WidgetGrid {
         guard let cell = rects.map({ min($0.width, $0.height) }).min() else { return grid }
         grid.cell = cell
         grid.origin = CGPoint(x: rects.map(\.minX).min()!, y: rects.map(\.minY).min()!)
+        grid.occupied = rects
         return grid
+    }
+
+    /// Top-left of the visible medium widget in the free slot nearest to `point`
+    /// (top-left coordinates), staying inside `bounds`. Nil when there is no grid.
+    func freeSlot(near point: CGPoint, in bounds: CGRect) -> CGPoint? {
+        guard let origin else { return nil }
+        let cols = Int(((bounds.maxX - origin.x) / cell).rounded(.down)), rows = Int(((bounds.maxY - origin.y) / cell).rounded(.down))
+        let firstCol = Int(((bounds.minX - origin.x) / cell).rounded(.up)), firstRow = Int(((bounds.minY - origin.y) / cell).rounded(.up))
+        var best: CGPoint?, bestDistance = CGFloat.infinity
+        guard cols - 2 >= firstCol, rows - 1 >= firstRow else { return nil }
+        for row in firstRow...(rows - 1) {
+            for col in firstCol...(cols - 2) {
+                let slot = CGRect(x: origin.x + CGFloat(col) * cell, y: origin.y + CGFloat(row) * cell, width: cell * 2, height: cell)
+                if occupied.contains(where: { $0.insetBy(dx: 1, dy: 1).intersects(slot) }) { continue }
+                let corner = CGPoint(x: slot.minX + inset, y: slot.minY + inset)
+                let distance = hypot(corner.x - point.x, corner.y - point.y)
+                if distance < bestDistance { best = corner; bestDistance = distance }
+            }
+        }
+        return best
     }
 }
 
@@ -139,6 +161,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         panel.setContentSize(size)
         panel.setFrameAutosaveName("WidgetPanel")
         if defaults.bool(forKey: "showPanel") { panel.orderFrontRegardless() }
+        DispatchQueue.main.async { [weak self] in self?.snapToGrid() }   // never cover another widget
     }
 
     /// Liquid Glass with a dark tint matches the system desktop widgets (macOS 26+).
@@ -222,22 +245,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     func snapToGrid() {
-        guard defaults.bool(forKey: "pinDesktop"), let screenHeight = NSScreen.screens.first?.frame.height else { return }
+        guard defaults.bool(forKey: "pinDesktop"), let primary = NSScreen.screens.first else { return }
         grid = WidgetGrid.detect()
-        guard let origin = grid.origin else { return }
+        let screenHeight = primary.frame.height
         let frame = panel.frame
         let top = screenHeight - frame.maxY                         // top-left coordinates, like the widget windows
-        func nearest(_ value: CGFloat, _ start: CGFloat) -> CGFloat {
-            let base = start + grid.inset
-            return base + ((value - base) / grid.cell).rounded() * grid.cell
-        }
-        let x = nearest(frame.minX, origin.x), y = nearest(top, origin.y)
-        guard abs(x - frame.minX) <= grid.cell / 2, abs(y - top) <= grid.cell / 2,
-              abs(x - frame.minX) > 0.5 || abs(y - top) > 0.5 else { return }
+        // Usable area of the panel's screen in top-left coordinates (below the menu bar).
+        let visible = (panel.screen ?? primary).visibleFrame
+        let bounds = CGRect(x: visible.minX, y: screenHeight - visible.maxY, width: visible.width, height: visible.height)
+        guard let target = grid.freeSlot(near: CGPoint(x: frame.minX, y: top), in: bounds),
+              abs(target.x - frame.minX) > 0.5 || abs(target.y - top) > 0.5 else { return }
         snapping = true
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = 0.18
-            panel.animator().setFrameOrigin(NSPoint(x: x, y: screenHeight - y - frame.height))
+            panel.animator().setFrameOrigin(NSPoint(x: target.x, y: screenHeight - target.y - frame.height))
         }, completionHandler: { [weak self] in self?.snapping = false })
     }
 
