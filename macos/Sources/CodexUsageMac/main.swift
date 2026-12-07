@@ -34,12 +34,47 @@ final class GlassPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+/// The desktop widget grid, read from the system widgets' own windows
+/// (owned by Notification Center): each window is one cell, the visible
+/// widget sits `inset` points inside it.
+struct WidgetGrid {
+    var cell: CGFloat = 180
+    var inset: CGFloat = 8
+    var origin: CGPoint? = nil          // top-left of the first cell, in top-left screen coordinates
+    var small: CGFloat { cell - inset * 2 }
+    var medium: CGSize { CGSize(width: small * 2 + inset * 2, height: small) }
+
+    static func detect() -> WidgetGrid {
+        var grid = WidgetGrid()
+        guard let pid = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.notificationcenterui").first?.processIdentifier,
+              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return grid }
+        let rects = list.compactMap { w -> CGRect? in
+            guard (w[kCGWindowOwnerPID as String] as? Int32) == pid,
+                  let layer = w[kCGWindowLayer as String] as? Int, layer < 0,
+                  let bounds = w[kCGWindowBounds as String] as? NSDictionary,
+                  let rect = CGRect(dictionaryRepresentation: bounds),
+                  rect.width >= 100, rect.height >= 100, rect.width < 1200, rect.height < 1200 else { return nil }
+            return rect
+        }
+        guard let cell = rects.map({ min($0.width, $0.height) }).min() else { return grid }
+        grid.cell = cell
+        grid.origin = CGPoint(x: rects.map(\.minX).min()!, y: rects.map(\.minY).min()!)
+        return grid
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
+    static let widgetLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 2)
+    static let cornerRadius: CGFloat = 22
+
     let store = UsageStore()
     var statusItem: NSStatusItem!
     var panel: GlassPanel!
-    var hosting: NSView!
+    var hosting: DragHostingView<PanelView>!
+    var grid = WidgetGrid()
     var timer: Timer?
+    var snapTimer: Timer?
+    var snapping = false
     var bag = Set<AnyCancellable>()
     let defaults = UserDefaults.standard
 
@@ -56,7 +91,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         buildPanel()
         store.$providers.receive(on: DispatchQueue.main).sink { [weak self] providers in
             self?.updateStatusTitle(providers)
-            self?.resizePanel()
         }.store(in: &bag)
 
         store.refresh()
@@ -64,62 +98,78 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             self?.store.refresh()
         }
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.applySize()
+        }
     }
 
-    // MARK: Floating glass panel
+    // MARK: Glass panel (a medium desktop widget)
 
     func buildPanel() {
-        panel = GlassPanel(contentRect: NSRect(x: 0, y: 0, width: 260, height: 120),
+        grid = WidgetGrid.detect()
+        let size = grid.medium
+        panel = GlassPanel(contentRect: NSRect(origin: .zero, size: size),
                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        applyPinMode()
         panel.isMovableByWindowBackground = true
         panel.backgroundColor = .clear
         panel.isOpaque = false
-        panel.hasShadow = true
+        panel.hasShadow = false          // system widgets have no window shadow
         panel.hidesOnDeactivate = false
+        panel.delegate = self
+        applyPinMode()
 
-        let glass = NSVisualEffectView()
-        glass.material = .hudWindow
-        glass.blendingMode = .behindWindow
-        glass.state = .active
-        glass.appearance = NSAppearance(named: .vibrantDark)
-        glass.maskImage = Self.roundedMask(radius: 16)
-        panel.contentView = glass
-
-        let view = DragHostingView(rootView: PanelView(store: store))
-        view.translatesAutoresizingMaskIntoConstraints = false
-        glass.addSubview(view)
-        NSLayoutConstraint.activate([
-            view.leadingAnchor.constraint(equalTo: glass.leadingAnchor),
-            view.trailingAnchor.constraint(equalTo: glass.trailingAnchor),
-            view.topAnchor.constraint(equalTo: glass.topAnchor),
-            view.bottomAnchor.constraint(equalTo: glass.bottomAnchor),
-        ])
+        let view = DragHostingView(rootView: PanelView(store: store, size: size))
         hosting = view
-
         let contextMenu = NSMenu()
         contextMenu.delegate = self
-        glass.menu = contextMenu
         view.menu = contextMenu
+        panel.contentView = Self.glassBackground(around: view)
+        panel.contentView?.menu = contextMenu
 
-        if !panel.setFrameUsingName("FloatingPanel"), let screen = NSScreen.main {
-            let f = screen.visibleFrame
-            panel.setFrameOrigin(NSPoint(x: f.maxX - 300, y: f.maxY - 160))
+        if !panel.setFrameUsingName("WidgetPanel") {
+            if let origin = grid.origin, let screen = NSScreen.screens.first {
+                // First run: the row below the top-left widget.
+                let top = origin.y + grid.inset + grid.cell
+                panel.setFrameOrigin(NSPoint(x: origin.x + grid.inset, y: screen.frame.height - top - size.height))
+            } else if let screen = NSScreen.main {
+                let f = screen.visibleFrame
+                panel.setFrameOrigin(NSPoint(x: f.minX + 16, y: f.maxY - size.height - 16))
+            }
         }
-        panel.setFrameAutosaveName("FloatingPanel")
+        panel.setContentSize(size)
+        panel.setFrameAutosaveName("WidgetPanel")
         if defaults.bool(forKey: "showPanel") { panel.orderFrontRegardless() }
     }
 
-    /// Floating: above every window. Pinned: just above the desktop icons and
-    /// below all app windows, so the panel reads like a desktop widget.
-    func applyPinMode() {
-        let pinned = defaults.bool(forKey: "pinDesktop")
-        panel.isFloatingPanel = !pinned
-        panel.level = pinned ? NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1) : .floating
-        panel.collectionBehavior = pinned
-            ? [.canJoinAllSpaces, .stationary, .ignoresCycle]
-            : [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        if panel.isVisible { panel.orderFrontRegardless() }
+    /// Liquid Glass with a dark tint matches the system desktop widgets (macOS 26+).
+    /// Older systems fall back to the HUD vibrancy material.
+    static func glassBackground(around content: NSView) -> NSView {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            let glass = NSGlassEffectView()
+            glass.style = .regular
+            glass.tintColor = NSColor.black.withAlphaComponent(0.35)
+            glass.cornerRadius = cornerRadius
+            glass.appearance = NSAppearance(named: .darkAqua)
+            glass.contentView = content
+            return glass
+        }
+        #endif
+        let effect = NSVisualEffectView()
+        effect.material = .hudWindow
+        effect.blendingMode = .behindWindow
+        effect.state = .active
+        effect.appearance = NSAppearance(named: .vibrantDark)
+        effect.maskImage = roundedMask(radius: cornerRadius)
+        content.translatesAutoresizingMaskIntoConstraints = false
+        effect.addSubview(content)
+        NSLayoutConstraint.activate([
+            content.leadingAnchor.constraint(equalTo: effect.leadingAnchor),
+            content.trailingAnchor.constraint(equalTo: effect.trailingAnchor),
+            content.topAnchor.constraint(equalTo: effect.topAnchor),
+            content.bottomAnchor.constraint(equalTo: effect.bottomAnchor),
+        ])
+        return effect
     }
 
     static func roundedMask(radius: CGFloat) -> NSImage {
@@ -134,17 +184,61 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return image
     }
 
-    func resizePanel() {
-        DispatchQueue.main.async { [self] in
-            let size = hosting.fittingSize
-            guard size.width > 0, size.height > 0 else { return }
-            var frame = panel.frame
-            let top = frame.maxY
-            frame.size = size
-            frame.origin.y = top - size.height   // keep the top edge where the user left it
-            panel.setFrame(frame, display: true)
-            panel.invalidateShadow()
+    /// Re-reads the widget grid (display or widget changes) and keeps the panel medium-sized.
+    func applySize() {
+        grid = WidgetGrid.detect()
+        let size = grid.medium
+        hosting.rootView = PanelView(store: store, size: size)
+        var frame = panel.frame
+        let top = frame.maxY
+        frame.size = size
+        frame.origin.y = top - size.height
+        panel.setFrame(frame, display: true)
+        snapToGrid()
+    }
+
+    /// Floating: above every window. Pinned: the same level as the system
+    /// desktop widgets, below all app windows.
+    func applyPinMode() {
+        let pinned = defaults.bool(forKey: "pinDesktop")
+        panel.isFloatingPanel = !pinned
+        panel.level = pinned ? Self.widgetLevel : .floating
+        panel.collectionBehavior = pinned
+            ? [.canJoinAllSpaces, .stationary, .ignoresCycle]
+            : [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        if panel.isVisible { panel.orderFrontRegardless() }
+    }
+
+    // MARK: Snap to the widget grid after a drag (pinned mode)
+
+    func windowDidMove(_ notification: Notification) {
+        guard !snapping, defaults.bool(forKey: "pinDesktop") else { return }
+        snapTimer?.invalidate()
+        snapTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] timer in
+            guard NSEvent.pressedMouseButtons == 0 else { return }   // still dragging
+            timer.invalidate()
+            self?.snapToGrid()
         }
+    }
+
+    func snapToGrid() {
+        guard defaults.bool(forKey: "pinDesktop"), let screenHeight = NSScreen.screens.first?.frame.height else { return }
+        grid = WidgetGrid.detect()
+        guard let origin = grid.origin else { return }
+        let frame = panel.frame
+        let top = screenHeight - frame.maxY                         // top-left coordinates, like the widget windows
+        func nearest(_ value: CGFloat, _ start: CGFloat) -> CGFloat {
+            let base = start + grid.inset
+            return base + ((value - base) / grid.cell).rounded() * grid.cell
+        }
+        let x = nearest(frame.minX, origin.x), y = nearest(top, origin.y)
+        guard abs(x - frame.minX) <= grid.cell / 2, abs(y - top) <= grid.cell / 2,
+              abs(x - frame.minX) > 0.5 || abs(y - top) > 0.5 else { return }
+        snapping = true
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = 0.18
+            panel.animator().setFrameOrigin(NSPoint(x: x, y: screenHeight - y - frame.height))
+        }, completionHandler: { [weak self] in self?.snapping = false })
     }
 
     // MARK: Menu bar
@@ -213,6 +307,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         defaults.set(!defaults.bool(forKey: "pinDesktop"), forKey: "pinDesktop")
         applyPinMode()
         if !panel.isVisible { panel.orderFrontRegardless(); defaults.set(true, forKey: "showPanel") }
+        snapToGrid()
     }
 
     @objc func refreshNow() { store.refresh() }

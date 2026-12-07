@@ -83,7 +83,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build universal macOS app (Apple silicon + Intel)
-        run: zsh macos/build-app.sh
+        run: |
+          swift --version
+          echo "macOS SDK $(xcrun --show-sdk-version)"
+          zsh macos/build-app.sh
       - name: Self-check the packaged app
         run: |
           set -euo pipefail
