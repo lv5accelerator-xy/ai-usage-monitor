@@ -8,4 +8,4 @@ Native macOS menu bar app (Swift, AppKit + SwiftUI) showing remaining Codex and 
 
 Build: `zsh macos/build-app.sh` produces `macos/build/AI 用量.app` (universal, ad-hoc signed) and `macos/build/CodexUsage-mac.zip`. Set `ARCHS=arm64` for a faster local build. Self-check without UI: `"macos/build/AI 用量.app/Contents/MacOS/CodexUsage" --dump`.
 
-CI (`.github/workflows/validate.yml`, job `macos`) builds on every push and PR; releases attach the zip.
+Paused: CI no longer builds this app and releases no longer attach the zip. The last published build is v2.6.0.

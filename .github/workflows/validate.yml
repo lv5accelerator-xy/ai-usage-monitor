@@ -1,4 +1,4 @@
-name: Validate Windows UI and macOS app
+name: Validate Windows UI
 on:
   push:
     branches: [main]
@@ -77,33 +77,8 @@ jobs:
             artifacts/client-self-test/data/logs/*
             artifacts/client-self-test/data/artifacts/*.png
 
-  macos:
-    runs-on: macos-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build universal macOS app (Apple silicon + Intel)
-        run: zsh macos/build-app.sh
-      - name: Self-check the packaged app
-        run: |
-          set -euo pipefail
-          app="macos/build/AI 用量.app"
-          lipo -archs "$app/Contents/MacOS/CodexUsage" | grep -q arm64
-          lipo -archs "$app/Contents/MacOS/CodexUsage" | grep -q x86_64
-          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$(tr -d '\r\n' < VERSION)"
-          codesign --verify --deep "$app"
-          "$app/Contents/MacOS/CodexUsage" --dump
-          cd macos/build && shasum -a 256 CodexUsage-mac.zip | tee CodexUsage-mac.zip.sha256
-      - name: Upload macOS app
-        uses: actions/upload-artifact@v4
-        with:
-          name: macos-app
-          path: |
-            macos/build/CodexUsage-mac.zip
-            macos/build/CodexUsage-mac.zip.sha256
-
   publish:
-    needs: [windows, macos]
+    needs: windows
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -113,10 +88,6 @@ jobs:
         with:
           name: windows-desktop
           path: dist
-      - uses: actions/download-artifact@v4
-        with:
-          name: macos-app
-          path: dist-mac
       - name: Publish a complete versioned release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -135,8 +106,6 @@ jobs:
           fi
           cat > release-notes.md <<'NOTES'
           测试版：本版本先发布给开启“接收测试版”的电脑；确认稳定后转为正式版，其他电脑才会自动更新。
-
-          macOS：下载 **CodexUsage-mac.zip**，解压后把“AI 用量.app”拖进“应用程序”。应用未经 Apple 公证，首次打开请右键 → 打开（或在 系统设置 → 隐私与安全性 中点“仍要打开”）。支持 macOS 13 及以上，Apple 芯片与 Intel 通用。
 
           v2.1.0：新增测试版通道（右键“客户端更新 → 接收测试版”，新版本先推送给你，确认后再转正式版推给朋友）；新增额度用完后恢复提醒、账号连续 15 分钟读取失败提醒，可在右键“通知”中开关。
 
@@ -171,7 +140,7 @@ jobs:
           if [[ "$exists" == false ]]; then
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Codex + Claude Usage $tag" --notes-file release-notes.md --draft --prerelease
           fi
-          gh release upload "$tag" dist/CodexUsage.exe dist/update.json dist/SHA256SUMS.txt dist/READ-ME.txt dist-mac/CodexUsage-mac.zip dist-mac/CodexUsage-mac.zip.sha256 --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$tag" dist/CodexUsage.exe dist/update.json dist/SHA256SUMS.txt dist/READ-ME.txt --repo "$GITHUB_REPOSITORY" --clobber
           # New versions start as prereleases: only clients on the beta channel receive them.
           # Run the "Promote release to stable" workflow to deliver a tested build to everyone.
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease
