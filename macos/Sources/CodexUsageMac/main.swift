@@ -44,7 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let defaults = UserDefaults.standard
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        defaults.register(defaults: ["showPanel": true])
+        defaults.register(defaults: ["showPanel": true, "pinDesktop": false])
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.image = NSImage(systemSymbolName: "gauge.with.dots.needle.67percent", accessibilityDescription: "AI 用量")
         statusItem.button?.imagePosition = .imageLeading
@@ -71,9 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func buildPanel() {
         panel = GlassPanel(contentRect: NSRect(x: 0, y: 0, width: 260, height: 120),
                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.isFloatingPanel = true
-        panel.level = .floating
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        applyPinMode()
         panel.isMovableByWindowBackground = true
         panel.backgroundColor = .clear
         panel.isOpaque = false
@@ -110,6 +108,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         panel.setFrameAutosaveName("FloatingPanel")
         if defaults.bool(forKey: "showPanel") { panel.orderFrontRegardless() }
+    }
+
+    /// Floating: above every window. Pinned: just above the desktop icons and
+    /// below all app windows, so the panel reads like a desktop widget.
+    func applyPinMode() {
+        let pinned = defaults.bool(forKey: "pinDesktop")
+        panel.isFloatingPanel = !pinned
+        panel.level = pinned ? NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1) : .floating
+        panel.collectionBehavior = pinned
+            ? [.canJoinAllSpaces, .stationary, .ignoresCycle]
+            : [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        if panel.isVisible { panel.orderFrontRegardless() }
     }
 
     static func roundedMask(radius: CGFloat) -> NSImage {
@@ -170,6 +180,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         toggle.state = panel.isVisible ? .on : .off
         toggle.target = self
         menu.addItem(toggle)
+        let pin = NSMenuItem(title: "钉在桌面（在所有窗口下面）", action: #selector(togglePin), keyEquivalent: "")
+        pin.state = defaults.bool(forKey: "pinDesktop") ? .on : .off
+        pin.target = self
+        menu.addItem(pin)
         let refresh = NSMenuItem(title: store.refreshing ? "正在刷新…" : "立即刷新", action: #selector(refreshNow), keyEquivalent: "r")
         refresh.target = self
         menu.addItem(refresh)
@@ -193,6 +207,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func togglePanel() {
         if panel.isVisible { panel.orderOut(nil) } else { panel.orderFrontRegardless() }
         defaults.set(panel.isVisible, forKey: "showPanel")
+    }
+
+    @objc func togglePin() {
+        defaults.set(!defaults.bool(forKey: "pinDesktop"), forKey: "pinDesktop")
+        applyPinMode()
+        if !panel.isVisible { panel.orderFrontRegardless(); defaults.set(true, forKey: "showPanel") }
     }
 
     @objc func refreshNow() { store.refresh() }

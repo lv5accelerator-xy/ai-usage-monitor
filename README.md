@@ -20,8 +20,8 @@ Windows 桌面悬浮窗，同时显示两个 ChatGPT/Codex 账号（个人 + 工
 ## 当前版本
 
 <!-- CURRENT_VERSION_START -->
-**v2.6.0**
-新增 **macOS 版**：菜单栏显示剩余额度，配一个系统磨砂玻璃悬浮窗，Apple 芯片与 Intel 通用。Windows 客户端本版无变化。
+**v2.6.1**
+macOS 版新增 **钉在桌面**：磨砂玻璃悬浮窗可以贴在桌面、位于所有窗口之下，像桌面小组件一样常驻。Windows 客户端本版无变化。
 <!-- CURRENT_VERSION_END -->
 
 完整更新记录见 [CHANGELOG](CHANGELOG.md)，各版本亮点见[版本亮点](docs/RELEASE_HIGHLIGHTS.md)。
