@@ -20,8 +20,8 @@ Windows 桌面悬浮窗，同时显示两个 ChatGPT/Codex 账号（个人 + 工
 ## 当前版本
 
 <!-- CURRENT_VERSION_START -->
-**v2.6.0**
-新增 **macOS 版**：菜单栏显示剩余额度，配一个系统磨砂玻璃悬浮窗，Apple 芯片与 Intel 通用。Windows 客户端本版无变化。
+**v2.7.0**
+macOS 版恢复开发并新增 **钉在桌面**：磨砂玻璃悬浮窗可以贴在桌面、位于所有窗口之下，像桌面小组件一样常驻。Windows 客户端本版无变化。
 <!-- CURRENT_VERSION_END -->
 
 完整更新记录见 [CHANGELOG](CHANGELOG.md)，各版本亮点见[版本亮点](docs/RELEASE_HIGHLIGHTS.md)。
@@ -32,9 +32,13 @@ Windows 桌面悬浮窗，同时显示两个 ChatGPT/Codex 账号（个人 + 工
 2. 首次启动会打开 **账号与首次使用**：启用需要的 Codex 账号槽位与 Claude，按提示安装 Codex CLI / Claude Code 并登录。
 3. 卸载在 Windows 设置 → 应用 → **Codex 额度**；设置与账号目录保留，方便重装。
 
-### macOS（暂停维护）
+### macOS
 
-macOS 版已暂停，不再随新版本自动打包。最后一版为 v2.6.0：[CodexUsage-mac.zip](https://github.com/lv5accelerator-xy/ai-usage-monitor/releases/download/v2.6.0/CodexUsage-mac.zip)（未经 Apple 公证，首次打开需右键 → 打开）。源码保留在 `macos/`，可用 `zsh macos/build-app.sh` 自行构建。
+1. 下载 [CodexUsage-mac.zip](https://github.com/lv5accelerator-xy/ai-usage-monitor/releases/latest/download/CodexUsage-mac.zip)，解压后把 **AI 用量.app** 拖进“应用程序”。
+2. 应用未经 Apple 公证：首次打开请在 Finder 中右键 → **打开**；若被拦截，到 系统设置 → 隐私与安全性 点 **仍要打开**。
+3. Codex 额度需要已登录的 ChatGPT 桌面版（自带 Codex）或 Codex CLI；Claude 额度需要已登录的 Claude Code，首次读取时 macOS 会询问是否允许访问钥匙串，选 **始终允许**。
+
+要求 macOS 13 及以上。从源码构建：`zsh macos/build-app.sh`（需要 Xcode 或 Command Line Tools）。
 
 系统要求：Windows 10/11（自带 .NET Framework 4.8）；Codex 账号需要 Codex CLI，Claude 账号需要 Claude Code；Windows PowerShell 5.1 只用于可选的登录助手。EXE 未签名，首次运行可能出现 SmartScreen 提示。
 
