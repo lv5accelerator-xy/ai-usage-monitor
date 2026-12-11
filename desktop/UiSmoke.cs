@@ -288,10 +288,19 @@ namespace CodexUsageDesktop {
             app.Popup.Hide();
             Point cursor = Cursor.Position;
             try {
-                Cursor.Position = new Point(app.Ball.Left + app.U(20), app.Ball.Top + app.U(20));
-                if (Cursor.Position == new Point(app.Ball.Left + app.U(20), app.Ball.Top + app.U(20))) {
-                    app.UpdateMonitorHover();
-                    Check(app.MonitorExpanded, "Hover expands the compact strip.");
+                Point over = new Point(app.Ball.Left + app.U(20), app.Ball.Top + app.U(20));
+                Cursor.Position = over;
+                if (Cursor.Position == over) {
+                    // The real pointer is shared with the CI desktop, so a stray move between placing it
+                    // and reading it back can make one hover poll miss. The app polls every 150 ms, so
+                    // retry a few polls like the live timer would, and report the state if it still fails.
+                    for (int attempt = 0; attempt < 5 && !app.MonitorExpanded; attempt++) {
+                        if (attempt > 0) { Cursor.Position = over; Pump(); }
+                        app.UpdateMonitorHover();
+                    }
+                    Check(app.MonitorExpanded, "Hover expands the compact strip. cursor=" + Cursor.Position + " target=" + over
+                        + " bounds=" + app.Ball.Bounds + " visible=" + app.Ball.Visible + " menu=" + app.Menu.Visible
+                        + " compact=" + app.Settings.CompactMode + " rings=" + app.Settings.RingMode);
                     Cursor.Position = new Point(area.Left + 2, area.Top + 2);
                     app.PointerLeftAt = DateTimeOffset.Now.AddSeconds(-1);
                     app.UpdateMonitorHover();
