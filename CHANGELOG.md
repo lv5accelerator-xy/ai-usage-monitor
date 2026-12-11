@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.7.1 - 2026-12-09
+
+- macOS：修复明明登录了 Claude Code 却显示“未检测到 Claude Code 登录”。现在会查找钥匙串里所有 Claude Code 登录记录（新版 Claude Code 的记录名带后缀，如 `Claude Code-credentials-1a2b3c4d`，且可能有多条），取最新的一条；读取改用 Claude Code 自己写入时用的系统 `security` 工具，未签名的应用也能读到，不再被钥匙串拒绝。仍读不到时会说明是“没有登录记录”还是“读取被拒绝”。
+
+Windows 客户端本版无变化。
+
 ## 2.7.0 - 2026-12-09
 
 macOS 版恢复开发，重新随每个版本自动打包（`CodexUsage-mac.zip`）。本机直接读取额度，每分钟刷新，不再经过 iPhone 镜像，没有镜像带来的延迟。
