@@ -147,29 +147,109 @@ final class ClaudeReader {
     private var cachedAt = Date.distantPast
     private let minInterval: TimeInterval = 120
 
-    private func credentials() -> [String: Any]? {
-        // Claude Code on macOS keeps its login in the Keychain; older installs use a file.
+    /// Why no usable login was found, for the panel and `--dump`.
+    private(set) var lastDiagnosis = ""
+
+    private static func oauth(from data: Data) -> [String: Any]? {
+        guard let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let oauth = obj["claudeAiOauth"] as? [String: Any],
+              let token = oauth["accessToken"] as? String, !token.isEmpty else { return nil }
+        return oauth
+    }
+
+    /// Every Keychain item Claude Code may have written. Newer versions add a suffix
+    /// ("Claude Code-credentials-1a2b3c4d") and can leave one item per login.
+    /// Reading attributes only never shows a Keychain prompt.
+    private static func keychainItems() -> [(service: String, account: String, modified: Date)] {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: "Claude Code-credentials",
+            kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitAll,
+        ]
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let items = result as? [[String: Any]] else { return [] }
+        return items.compactMap { item in
+            guard let service = item[kSecAttrService as String] as? String,
+                  service.hasPrefix("Claude Code"), service.hasSuffix("credentials") || service.contains("-credentials-") else { return nil }
+            let account = item[kSecAttrAccount as String] as? String ?? ""
+            let modified = item[kSecAttrModificationDate as String] as? Date ?? .distantPast
+            return (service, account, modified)
+        }.sorted { $0.modified > $1.modified }
+    }
+
+    /// Claude Code writes its login with /usr/bin/security, so that tool is on the
+    /// item's access list and can read it without a prompt. An ad-hoc signed app
+    /// reading through the Security framework is not, and may be refused.
+    private static func readWithSecurityTool(service: String, account: String) -> Data? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
+        var args = ["find-generic-password", "-s", service, "-w"]
+        if !account.isEmpty { args += ["-a", account] }
+        process.arguments = args
+        let out = Pipe()
+        process.standardOutput = out
+        process.standardError = FileHandle.nullDevice
+        do { try process.run() } catch { return nil }
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else { return nil }
+        // `-w` prints the secret as text, or as hex when it is not plain UTF-8.
+        let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.hasPrefix("{") { return Data(text.utf8) }
+        var bytes = Data(), index = text.startIndex
+        while index < text.endIndex, let next = text.index(index, offsetBy: 2, limitedBy: text.endIndex),
+              let byte = UInt8(text[index..<next], radix: 16) {
+            bytes.append(byte); index = next
+        }
+        return bytes.isEmpty ? nil : bytes
+    }
+
+    private static func readWithSecurityFramework(service: String, account: String) -> Data? {
+        var query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
+        if !account.isEmpty { query[kSecAttrAccount as String] = account }
         var item: CFTypeRef?
-        if SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data,
-           let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-           let oauth = obj["claudeAiOauth"] as? [String: Any] {
-            return oauth
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess else { return nil }
+        return item as? Data
+    }
+
+    private func credentials() -> [String: Any]? {
+        var found: [[String: Any]] = []
+        let items = Self.keychainItems()
+        // The plain name first, in case listing attributes is not allowed on this Mac.
+        var candidates = items.map { ($0.service, $0.account) }
+        if !candidates.contains(where: { $0.0 == "Claude Code-credentials" }) { candidates.append(("Claude Code-credentials", "")) }
+        for (service, account) in candidates.prefix(12) {
+            if let data = Self.readWithSecurityTool(service: service, account: account)
+                ?? Self.readWithSecurityFramework(service: service, account: account),
+               let oauth = Self.oauth(from: data) {
+                found.append(oauth)
+            }
         }
-        let base = ProcessInfo.processInfo.environment["CLAUDE_CONFIG_DIR"]
-            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude").path
-        let file = URL(fileURLWithPath: base).appendingPathComponent(".credentials.json")
-        if let data = try? Data(contentsOf: file),
-           let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-           let oauth = obj["claudeAiOauth"] as? [String: Any] {
-            return oauth
+        // Older installs and Linux-style setups keep a file instead.
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        var dirs = [home.appendingPathComponent(".claude").path, home.appendingPathComponent(".config/claude").path]
+        if let custom = ProcessInfo.processInfo.environment["CLAUDE_CONFIG_DIR"] { dirs.insert(custom, at: 0) }
+        for dir in dirs {
+            let file = URL(fileURLWithPath: dir).appendingPathComponent(".credentials.json")
+            if let data = try? Data(contentsOf: file), let oauth = Self.oauth(from: data) { found.append(oauth) }
         }
-        return nil
+        // Several logins: use the one that stays valid longest (the newest).
+        let best = found.max { a, b in
+            ((a["expiresAt"] as? NSNumber)?.doubleValue ?? 0) < ((b["expiresAt"] as? NSNumber)?.doubleValue ?? 0)
+        }
+        lastDiagnosis = ""
+        if best == nil {
+            lastDiagnosis = items.isEmpty
+                ? "这台 Mac 的钥匙串里没有 Claude Code 登录：在终端运行 claude，用订阅账号 /login。"
+                : "找到 \(items.count) 条 Claude Code 钥匙串记录但读取被拒绝：重新打开应用，钥匙串提示选“始终允许”。"
+        }
+        return best
     }
 
     private static func plan(_ oauth: [String: Any]) -> String {
@@ -195,7 +275,7 @@ final class ClaudeReader {
         if let cached, Date().timeIntervalSince(cachedAt) < minInterval { return cached }
         var status = ProviderStatus(id: "claude", name: "Claude")
         guard let oauth = credentials(), let token = oauth["accessToken"] as? String, !token.isEmpty else {
-            status.error = "未检测到 Claude Code 登录：安装 Claude Code 并用订阅账号登录。"
+            status.error = lastDiagnosis.isEmpty ? "未检测到 Claude Code 登录：安装 Claude Code 并用订阅账号登录。" : lastDiagnosis
             return status
         }
         status.plan = Self.plan(oauth)

@@ -20,8 +20,8 @@ Windows 桌面悬浮窗，同时显示两个 ChatGPT/Codex 账号（个人 + 工
 ## 当前版本
 
 <!-- CURRENT_VERSION_START -->
-**v2.7.0**
-macOS 版恢复开发并新增 **钉在桌面**：磨砂玻璃悬浮窗可以贴在桌面、位于所有窗口之下，像桌面小组件一样常驻。Windows 客户端本版无变化。
+**v2.7.1**
+macOS 版修复“未检测到 Claude Code 登录”：能读到新版 Claude Code 的钥匙串登录记录。Windows 客户端本版无变化。
 <!-- CURRENT_VERSION_END -->
 
 完整更新记录见 [CHANGELOG](CHANGELOG.md)，各版本亮点见[版本亮点](docs/RELEASE_HIGHLIGHTS.md)。
