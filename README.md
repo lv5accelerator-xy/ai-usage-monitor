@@ -1,5 +1,7 @@
 # Codex 额度：Codex + Claude 用量悬浮监控
 
+**简体中文** | [English](README.en.md)
+
 [![Validate](https://github.com/lv5accelerator-xy/ai-usage-monitor/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/lv5accelerator-xy/ai-usage-monitor/actions/workflows/validate.yml)
 
 Windows 桌面悬浮窗，同时显示两个 ChatGPT/Codex 账号（个人 + 工作）与一个 Claude 账号的 5 小时 / 每周剩余额度、预计用完时间和本机用量统计；可选的 iPhone 网页同步查看。原生 .NET Framework 4.8 客户端，无需管理员权限。
