@@ -24,6 +24,8 @@ For a detailed description of each screen and setting, see the [user guide](docs
 **v2.7.1**
 The macOS version fixes "Claude Code login not detected": it can now read the keychain login record of newer Claude Code versions. The Windows client is unchanged in this release.
 
+Stable download links point to the [latest stable GitHub release](https://github.com/lv5accelerator-xy/ai-usage-monitor/releases/latest). For the macOS fix above, use the Mac package from the [v2.7.1 pre-release](https://github.com/lv5accelerator-xy/ai-usage-monitor/releases/tag/v2.7.1).
+
 For the full change history see the [CHANGELOG](CHANGELOG.md); for each version's highlights see [Release highlights](docs/RELEASE_HIGHLIGHTS.md).
 
 ## Installation
