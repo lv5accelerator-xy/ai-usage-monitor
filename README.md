@@ -26,6 +26,8 @@ Windows 桌面悬浮窗，同时显示两个 ChatGPT/Codex 账号（个人 + 工
 macOS 版修复“未检测到 Claude Code 登录”：能读到新版 Claude Code 的钥匙串登录记录。Windows 客户端本版无变化。
 <!-- CURRENT_VERSION_END -->
 
+稳定版下载指向 [GitHub 最新正式发布](https://github.com/lv5accelerator-xy/ai-usage-monitor/releases/latest)。需要上面所述的 macOS 修复时，请从 [v2.7.1 预发布](https://github.com/lv5accelerator-xy/ai-usage-monitor/releases/tag/v2.7.1) 下载 Mac 安装包。
+
 完整更新记录见 [CHANGELOG](CHANGELOG.md)，各版本亮点见[版本亮点](docs/RELEASE_HIGHLIGHTS.md)。
 
 ## 安装
