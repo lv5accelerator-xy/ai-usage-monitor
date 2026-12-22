@@ -4,7 +4,7 @@
 
 [![Validate](https://github.com/lv5accelerator-xy/ai-usage-monitor/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/lv5accelerator-xy/ai-usage-monitor/actions/workflows/validate.yml)
 
-A floating desktop window for Windows that shows, side by side, the 5-hour / weekly remaining quota, estimated run-out time and local usage stats for two ChatGPT/Codex accounts (personal + work) and one Claude account, with optional synced viewing on an iPhone web page. A native .NET Framework 4.8 client that needs no administrator rights.
+A floating desktop window for Windows, plus a menu bar app for macOS. The Windows version shows, side by side, the 5-hour / weekly remaining quota, estimated run-out time and local usage stats for two ChatGPT/Codex accounts (personal + work) and one Claude account, with optional synced viewing on an iPhone web page. A native .NET Framework 4.8 client that needs no administrator rights.
 
 **[▶ Download the latest CodexUsage.exe](https://github.com/lv5accelerator-xy/ai-usage-monitor/releases/latest/download/CodexUsage.exe)** · [iPhone quota page](https://lv5accelerator-xy.github.io/ai-usage-monitor/) · [Install and sharing guide](docs/FRIENDS.md)
 
@@ -58,6 +58,7 @@ Running from source: run `first-run-setup.bat` to set up and sign in to two sepa
 | --- | --- |
 | `desktop/` | C# client: install and update (`Client.cs`), overlay and panels (`TrayApp*.cs`), quota rules (`AppModel.cs`), cross-device notifications (`RemoteWorker.cs`), Codex reading (`UsageReader.cs`), build scripts |
 | `claude-reader.cs`, `ui-controls.cs` | Claude quota and local usage stats; native controls such as rings, segmented bars and trend charts |
+| `macos/` | macOS menu bar app (Swift) and packaging scripts, [developer notes](macos/README.md) |
 | `mobile/` | iPhone quota PWA, a zero-dependency static page, [developer notes](mobile/README.md) |
 | `setup-*.ps1`, `login-*.bat`, `install-codex-cli.*`, `codex-tools.ps1` | Optional install and sign-in helpers |
 | `profiles.json` | Account display names and local folders |

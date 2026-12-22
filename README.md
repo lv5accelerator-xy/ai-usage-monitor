@@ -4,7 +4,7 @@
 
 [![Validate](https://github.com/lv5accelerator-xy/ai-usage-monitor/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/lv5accelerator-xy/ai-usage-monitor/actions/workflows/validate.yml)
 
-Windows 桌面悬浮窗，同时显示两个 ChatGPT/Codex 账号（个人 + 工作）与一个 Claude 账号的 5 小时 / 每周剩余额度、预计用完时间和本机用量统计；可选的 iPhone 网页同步查看。原生 .NET Framework 4.8 客户端，无需管理员权限。
+Windows 桌面悬浮窗与 macOS 菜单栏应用。Windows 版同时显示两个 ChatGPT/Codex 账号（个人 + 工作）与一个 Claude 账号的 5 小时 / 每周剩余额度、预计用完时间和本机用量统计；可选的 iPhone 网页同步查看。原生 .NET Framework 4.8 客户端，无需管理员权限。
 
 **[▶ 下载最新版 CodexUsage.exe](https://github.com/lv5accelerator-xy/ai-usage-monitor/releases/latest/download/CodexUsage.exe)** · [iPhone 手机额度](https://lv5accelerator-xy.github.io/ai-usage-monitor/) · [安装与分享指南](docs/FRIENDS.md)
 
@@ -60,6 +60,7 @@ macOS 版修复“未检测到 Claude Code 登录”：能读到新版 Claude Co
 | --- | --- |
 | `desktop/` | C# 客户端：安装与更新（`Client.cs`）、悬浮窗与面板（`TrayApp*.cs`）、额度规则（`AppModel.cs`）、跨设备通知（`RemoteWorker.cs`）、Codex 读取（`UsageReader.cs`）、构建脚本 |
 | `claude-reader.cs`、`ui-controls.cs` | Claude 额度与本机用量统计；圆环、分段条、趋势图等原生控件 |
+| `macos/` | macOS 菜单栏应用（Swift）与打包脚本，[开发说明](macos/README.md) |
 | `mobile/` | iPhone 手机额度 PWA，零依赖静态页面，[开发说明](mobile/README.md) |
 | `setup-*.ps1`、`login-*.bat`、`install-codex-cli.*`、`codex-tools.ps1` | 可选的安装与登录助手 |
 | `profiles.json` | 账号显示名与本机目录 |
